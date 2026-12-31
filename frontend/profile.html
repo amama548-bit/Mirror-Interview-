@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InterviewMirror: Profile</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <h1>Your profile</h1>
+  <p id="msg" role="status">Loading...</p>
+  <div id="page" hidden>
+    <form id="form">
+      <p><span id="email"></span><br>Role: <strong id="role"></strong></p>
+      <label>Name <input id="name"></label>
+      <button id="submit">Save changes</button>
+      <button type="button" class="link" id="logout">Log out</button>
+    </form>
+    <section id="admin" hidden>
+      <h2>All users</h2>
+      <ul id="users"></ul>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+<script>
+  const leave = () => location.replace("index.html");
+  async function load() {
+    if (!session()) return leave();
+    try {
+      const me = await api("/api/me");
+      $("email").textContent = me.email;
+      $("role").textContent = me.role;
+      $("name").value = me.name;
+      $("page").hidden = false;
+      say("");
+      if (me.role === "admin") {
+        for (const u of await api("/api/admin/users")) {
+          const li = document.createElement("li");
+          li.textContent = `${u.name}, ${u.email} (${u.role})`;
+          $("users").append(li);
+        }
+        $("admin").hidden = false;
+      }
+    } catch (e) {
+      if (!session()) return leave();
+      say(e.message, true);
+    }
+  }
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    busy($("submit"), async () => {
+      await api("/api/me", "PUT", { name: $("name").value });
+      say("Changes saved.");
+    });
+  };
+  $("logout").onclick = () => busy($("logout"), async () => {
+    try { await api("/api/logout", "POST"); } finally { clear(); leave(); }
+  });
+  load();
+</script>

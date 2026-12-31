@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InterviewMirror: Log in</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <h1>InterviewMirror</h1>
+  <form id="form" novalidate>
+    <label id="nameRow" hidden>Name <input id="name" autocomplete="name"></label>
+    <label>Email <input id="email" type="email" autocomplete="email"></label>
+    <label>Password <input id="password" type="password"></label>
+    <button id="submit">Log in</button>
+    <button type="button" class="link" id="toggle">Create an account</button>
+  </form>
+  <p id="msg" role="status"></p>
+</main>
+<script src="app.js"></script>
+<script>
+  if (session()) location.replace("profile.html");
+  let registering = false;
+  $("toggle").onclick = () => {
+    registering = !registering;
+    $("nameRow").hidden = !registering;
+    $("submit").textContent = registering ? "Register" : "Log in";
+    $("toggle").textContent = registering ? "I already have an account" : "Create an account";
+    say("");
+  };
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const body = { email: $("email").value.trim(), password: $("password").value };
+    if (registering) body.name = $("name").value.trim();
+    if (Object.values(body).some((v) => !v)) return say("Fill all fields.", true);
+    busy($("submit"), async () => {
+      save(await api(registering ? "/api/register" : "/api/login", "POST", body));
+      location.replace("profile.html");
+    });
+  };
+</script>

@@ -137,4 +137,7 @@ def all_users(user=Depends(current_user)):
     return user["db"].table("profiles").select("name,email,role").order("name").execute().data
 
 
+from interviews import make_router
+app.include_router(make_router(current_user))
+
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")

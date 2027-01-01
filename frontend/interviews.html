@@ -1,0 +1,115 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InterviewMirror: Interviews</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  main{max-width:40rem}
+  select{display:block;width:100%;padding:.6rem;font:inherit;margin-bottom:.5rem}
+  section input{margin-bottom:.5rem}
+</style>
+<main>
+  <h1>Interviews</h1>
+  <p><a href="profile.html">Back to profile</a></p>
+  <p id="msg" role="status">Loading...</p>
+  <div id="page" hidden>
+    <section><h2>Dashboard</h2><p id="stats"></p></section>
+    <form id="form" novalidate>
+      <h2 id="title">New interview</h2>
+      <label>Job role <select id="role_id"></select></label>
+      <label>Level <select id="level"><option>beginner</option><option>intermediate</option><option>advanced</option></select></label>
+      <label>Type <select id="type"><option>technical</option><option>behavioral</option></select></label>
+      <label>Minutes (5 to 60) <input id="duration" type="number" value="15"></label>
+      <label>Status <select id="status"><option value="in_progress">In progress</option><option value="completed">Completed</option></select></label>
+      <button id="submit">Add interview</button>
+      <button type="button" class="link" id="cancel" hidden>Cancel edit</button>
+    </form>
+    <section>
+      <h2>My interviews</h2>
+      <input id="q" placeholder="Search by job role" aria-label="Search by job role">
+      <select id="fRole" aria-label="Filter by role"><option value="0">All roles</option></select>
+      <select id="fLevel" aria-label="Filter by level"><option value="">All levels</option><option>beginner</option><option>intermediate</option><option>advanced</option></select>
+      <select id="fStatus" aria-label="Filter by status"><option value="">All statuses</option><option value="in_progress">In progress</option><option value="completed">Completed</option></select>
+      <ul id="list"></ul>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+<script>
+  let editing = null, latest = 0;
+  const leave = () => location.replace("index.html");
+  const fail = (e) => (session() ? say(e.message, true) : leave());
+
+  async function refresh() {
+    const mine = ++latest;
+    const params = new URLSearchParams({ q: $("q").value, role_id: $("fRole").value, level: $("fLevel").value, status: $("fStatus").value });
+    const [s, rows] = await Promise.all([api("/api/dashboard"), api("/api/interviews?" + params)]);
+    if (mine !== latest) return;
+    $("stats").textContent = `Total: ${s.total_interviews}, Completed: ${s.completed_interviews}, Average score: ${s.average_score ?? "none yet"}, Best: ${s.best_score ?? "none yet"}`;
+    $("list").replaceChildren(...rows.map(item));
+    if (!rows.length) $("list").textContent = "No interviews found.";
+  }
+
+  function item(r) {
+    const li = document.createElement("li");
+    li.textContent = `${r.job_roles.name}, ${r.level}, ${r.type}, ${r.duration} min, ${r.status.replace("_", " ")}, score: ${r.score ?? "none"} `;
+    const button = (label, action) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "link"; b.textContent = label + " "; b.onclick = () => action(b);
+      li.append(b);
+    };
+    button("Edit", () => startEdit(r));
+    button("Delete", (b) => {
+      if (!confirm("Delete this interview?")) return;
+      busy(b, async () => {
+        await api("/api/interviews/" + r.id, "DELETE");
+        if (editing === r.id) startEdit(null);
+        await refresh();
+        say("Interview deleted.");
+      });
+    });
+    return li;
+  }
+
+  function startEdit(r) {
+    editing = r && r.id;
+    $("form").reset();
+    if (r) for (const k of ["role_id", "level", "type", "duration", "status"]) $(k).value = r[k];
+    $("role_id").disabled = $("type").disabled = !!r;
+    $("title").textContent = r ? "Edit interview" : "New interview";
+    $("submit").textContent = r ? "Save changes" : "Add interview";
+    $("cancel").hidden = !r;
+    if (r) $("form").scrollIntoView();
+  }
+
+  $("cancel").onclick = () => startEdit(null);
+  $("form").onsubmit = (e) => {
+    e.preventDefault();
+    const minutes = Number($("duration").value);
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60) return say("Minutes must be from 5 to 60.", true);
+    const body = { role_id: Number($("role_id").value), level: $("level").value, type: $("type").value, duration: minutes, status: $("status").value };
+    busy($("submit"), async () => {
+      const done = editing ? "Changes saved." : "Interview added.";
+      await api("/api/interviews" + (editing ? "/" + editing : ""), editing ? "PUT" : "POST", body);
+      startEdit(null);
+      await refresh();
+      say(done);
+    });
+  };
+  for (const id of ["q", "fRole", "fLevel", "fStatus"])
+    $(id).oninput = () => refresh().then(() => say("")).catch(fail);
+
+  async function load() {
+    if (!session()) return leave();
+    try {
+      for (const r of await api("/api/roles")) {
+        $("role_id").add(new Option(r.name, r.id));
+        $("fRole").add(new Option(r.name, r.id));
+      }
+      await refresh();
+      $("page").hidden = false;
+      say("");
+    } catch (e) { fail(e); }
+  }
+  load();
+</script>
